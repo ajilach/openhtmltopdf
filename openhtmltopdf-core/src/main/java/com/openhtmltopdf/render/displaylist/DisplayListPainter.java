@@ -15,6 +15,7 @@ import com.openhtmltopdf.layout.Layer;
 import com.openhtmltopdf.newtable.TableBox;
 import com.openhtmltopdf.newtable.TableCellBox;
 import com.openhtmltopdf.render.BlockBox;
+import com.openhtmltopdf.render.ListItemPainter;
 import com.openhtmltopdf.render.Box;
 import com.openhtmltopdf.render.DisplayListItem;
 import com.openhtmltopdf.render.OperatorClip;
@@ -104,8 +105,14 @@ public class DisplayListPainter {
 				OperatorSetClip setClip = (OperatorSetClip) dli;
 				setClip(c, setClip);
 			} else {
-			    Object token = c.getOutputDevice().startStructure(StructureType.LIST_MARKER, (Box) dli);
-				((BlockBox) dli).paintListMarker(c);
+				BlockBox item = (BlockBox) dli;
+				/* Start Redacto Change - no Lbl content on a page the marker is not painted on */
+				if (!item.isListItem() || !ListItemPainter.isMarkerOnPage(c, item)) {
+					continue;
+				}
+				/* End Redacto Change */
+			    Object token = c.getOutputDevice().startStructure(StructureType.LIST_MARKER, item);
+				item.paintListMarker(c);
 				c.getOutputDevice().endStructure(token);
 			}
 		}

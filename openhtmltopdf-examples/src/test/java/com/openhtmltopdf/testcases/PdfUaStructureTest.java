@@ -401,4 +401,48 @@ public class PdfUaStructureTest {
             assertLblBeforeLBodyWithContent(element);
         }
     }
+
+
+    /**
+     * A list marker is painted, and tagged, on the page its line goes on only.
+     *
+     * <p>A line moved to the next page starts exactly at the bottom edge of the previous one;
+     * with a line-height below the font's content area the marker's glyph box reaches back
+     * across that edge, so the marker was also painted there, clipped, and its Lbl got a second
+     * MCID on the previous page: the label was read twice. Pages on which the item's box lies
+     * but its marker is not painted also gave the Lbl empty marked content.
+     * {@code list-markers-page-break.html} runs a dash list and a disc list over several pages.
+     */
+    @Test
+    public void aListMarkerIsTaggedOnceOnThePageOfItsLine() throws IOException {
+        try (PDDocument doc = render("list-markers-page-break")) {
+            assertTrue("the testcase is meant to span several pages; pages: " + doc.getNumberOfPages(),
+                doc.getNumberOfPages() > 3);
+
+            List<Integer> kidsPerLbl = new ArrayList<>();
+            collectLblKids(doc.getDocumentCatalog().getStructureTreeRoot(), kidsPerLbl);
+
+            assertEquals("one Lbl per item", 80, kidsPerLbl.size());
+            for (int i = 0; i < kidsPerLbl.size(); i++) {
+                assertEquals("Lbl " + i + " has another number of marked contents than one: " + kidsPerLbl,
+                    Integer.valueOf(1), kidsPerLbl.get(i));
+            }
+        }
+    }
+
+    private static void collectLblKids(PDStructureNode node, List<Integer> out) {
+        List<Object> kids = node.getKids();
+        if (kids == null) {
+            return;
+        }
+        for (Object kid : kids) {
+            if (kid instanceof PDStructureElement) {
+                PDStructureElement element = (PDStructureElement) kid;
+                if ("Lbl".equals(element.getStructureType())) {
+                    out.add(element.getKids().size());
+                }
+                collectLblKids(element, out);
+            }
+        }
+    }
 }
