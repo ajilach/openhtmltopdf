@@ -599,6 +599,13 @@ public class PdfBoxAccessibilityHelper {
         @Override
         void finish(AbstractStructualElement parent) {
             TableHeadStructualElement child = this;
+
+            /* Start Redacto Change - a table without a thead gets no empty THead (PDF/UA: no empty structure element) */
+            if (child.children.isEmpty()) {
+                return;
+            }
+            /* End Redacto Change */
+
             createPdfStrucureElement(parent, child);
 
             handleGlobalAttributes();

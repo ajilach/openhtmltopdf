@@ -323,4 +323,21 @@ public class PdfUaStructureTest {
                 1, count(tree, "TFoot"));
         }
     }
+
+
+    /**
+     * A table without a {@code <thead>} gets no THead.
+     *
+     * <p>Like the foot, the head section was written for every table, empty when the table had
+     * no thead. {@code tables.html} has three tables, one with a head.
+     */
+    @Test
+    public void aTableWithoutAHeadHasNoTHead() throws IOException {
+        try (PDDocument doc = render("tables")) {
+            List<TaggedElement> tree = tagTree(doc);
+
+            assertEquals("one table in tables.html has a thead; every other THead is an empty element",
+                1, count(tree, "THead"));
+        }
+    }
 }
