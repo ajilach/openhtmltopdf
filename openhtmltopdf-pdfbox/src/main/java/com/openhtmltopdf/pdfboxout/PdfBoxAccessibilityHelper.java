@@ -649,6 +649,13 @@ public class PdfBoxAccessibilityHelper {
         @Override
         void finish(AbstractStructualElement parent) {
             TableFootStructualElement child = this;
+
+            /* Start Redacto Change - a table without a tfoot gets no empty TFoot (PDF/UA: no empty structure element) */
+            if (child.children.isEmpty()) {
+                return;
+            }
+            /* End Redacto Change */
+
             createPdfStrucureElement(parent, child);
 
             handleGlobalAttributes();

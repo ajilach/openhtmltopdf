@@ -306,4 +306,21 @@ public class PdfUaStructureTest {
             }
         }
     }
+
+    /**
+     * A table without a {@code <tfoot>} gets no TFoot.
+     *
+     * <p>The table element always holds a foot section; written unconditionally it became an
+     * empty TFoot in every table, and an empty structure element is flagged by PAC (PDF/UA
+     * "no empty structure elements"). {@code tables.html} has three tables, one with a foot.
+     */
+    @Test
+    public void aTableWithoutAFootHasNoTFoot() throws IOException {
+        try (PDDocument doc = render("tables")) {
+            List<TaggedElement> tree = tagTree(doc);
+
+            assertEquals("one table in tables.html has a tfoot; every other TFoot is an empty element",
+                1, count(tree, "TFoot"));
+        }
+    }
 }
