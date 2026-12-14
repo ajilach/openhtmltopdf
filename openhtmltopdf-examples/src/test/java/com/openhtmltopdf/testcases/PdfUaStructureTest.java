@@ -340,4 +340,65 @@ public class PdfUaStructureTest {
                 1, count(tree, "THead"));
         }
     }
+
+
+    /**
+     * A label written as text at the start of an item is that item's Lbl.
+     *
+     * <p>{@code <li><span class="list-label">a) </span>...</li>} is how a lettered list is drawn
+     * when a counter cannot give its labels; the label used to be read as part of LBody.
+     * {@code list-labels.html} has four labelled items (one nested), one item whose
+     * list-label is not at its start, one whose label is an image (it keeps its Figure in
+     * LBody), a paragraph with a list-label, and a plain bullet.
+     */
+    @Test
+    public void aLeadingListLabelIsTheItemsLbl() throws IOException {
+        try (PDDocument doc = render("list-labels")) {
+            List<TaggedElement> tree = tagTree(doc);
+
+            assertEquals("unexpected number of list items", 7, count(tree, "LI"));
+            assertEquals("the image label keeps its Figure", 1, count(tree, "Figure"));
+            // a), b), (1), i) and the bullet's marker; not the label in the middle of an item.
+            assertEquals("every item that starts with a list-label, and the bullet, has an Lbl",
+                5, count(tree, "Lbl"));
+
+            for (TaggedElement element : tree) {
+                if ("Lbl".equals(element.type)) {
+                    assertEquals("an Lbl sits directly in its LI",
+                        "LI", element.ancestors.get(element.ancestors.size() - 1));
+                }
+            }
+
+            assertLblBeforeLBodyWithContent(doc.getDocumentCatalog().getStructureTreeRoot());
+        }
+    }
+
+    private static void assertLblBeforeLBodyWithContent(PDStructureNode node) {
+        List<Object> kids = node.getKids();
+        if (kids == null) {
+            return;
+        }
+        for (Object kid : kids) {
+            if (!(kid instanceof PDStructureElement)) {
+                continue;
+            }
+            PDStructureElement element = (PDStructureElement) kid;
+            if ("LI".equals(element.getStructureType())) {
+                List<String> order = new ArrayList<>();
+                for (Object k : element.getKids()) {
+                    if (k instanceof PDStructureElement) {
+                        PDStructureElement part = (PDStructureElement) k;
+                        order.add(part.getStructureType());
+                        if ("Lbl".equals(part.getStructureType())) {
+                            assertFalse("an Lbl without content", part.getKids().isEmpty());
+                        }
+                    }
+                }
+                if (order.contains("Lbl")) {
+                    assertEquals("Lbl comes before LBody", Arrays.asList("Lbl", "LBody"), order);
+                }
+            }
+            assertLblBeforeLBodyWithContent(element);
+        }
+    }
 }

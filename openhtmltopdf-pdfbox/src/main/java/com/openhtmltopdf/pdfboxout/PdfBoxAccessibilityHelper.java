@@ -919,6 +919,7 @@ public class PdfBoxAccessibilityHelper {
             relocateHeaderFooterContainerAfterFirstH1(_root.children);
             relocateSummaryDocumentReceiverToTop(_root.children);
             relocateSummaryDocumentSenderToTop(_root.children);
+            moveListLabelsIntoLbl(_root);
             finishTreeItems(_root.children, _root);
 
             _od.getWriter().getDocumentCatalog().setStructureTreeRoot(root);
@@ -1778,6 +1779,157 @@ public class PdfBoxAccessibilityHelper {
         }
         return false;
     }
+
+
+    /* Start Redacto Change - a label written as text is the item's Lbl
+     *
+     * A lettered or numbered list draws its label as text, <li><span class="list-label">a) </span>...</li>,
+     * because a CSS counter cannot give "a)" or "(1)" the way the source documents set them. The
+     * renderer tagged that text inside LBody, so a screen reader read the label as part of the
+     * item. When the item's first content is a span.list-label and the item has no painted marker,
+     * the span's content becomes the item's Lbl. A list-label anywhere else (a paragraph, the
+     * middle of an item) is left where it is.
+     */
+    private static final String LIST_LABEL_CLASS = "list-label";
+
+    private static void moveListLabelsIntoLbl(AbstractTreeItem item) {
+        if (item instanceof ListItemStructualElement) {
+            ListItemStructualElement li = (ListItemStructualElement) item;
+            if (li.label.children.isEmpty()) {
+                moveListLabelOf(li);
+            }
+        }
+        for (AbstractTreeItem kid : treeKids(item)) {
+            moveListLabelsIntoLbl(kid);
+        }
+    }
+
+    private static void moveListLabelOf(ListItemStructualElement li) {
+        if (li.box == null || li.box.getElement() == null) {
+            return;
+        }
+        org.w3c.dom.Element liElement = li.box.getElement();
+        org.w3c.dom.Element span = leadingListLabel(liElement);
+        if (span == null) {
+            return;
+        }
+        List<AbstractTreeItem> holder = new ArrayList<>();
+        AbstractStructualElement found = findOutermostFor(li.body, span, holder);
+        if (found == null || !(holder.get(0) instanceof AbstractStructualElement) || !holdsOnlyText(found)) {
+            return;
+        }
+        List<AbstractTreeItem> siblings = mutableKids(holder.get(0));
+        if (siblings == null || !siblings.remove(found)) {
+            return;
+        }
+        List<GenericContentItem> content = new ArrayList<>();
+        collectContent(found, content);
+        for (GenericContentItem c : content) {
+            li.label.addChild(c);
+            c.parent = li.label;
+        }
+    }
+
+    /** The li's first child that is not white space, when it is a span.list-label; otherwise null. */
+    private static org.w3c.dom.Element leadingListLabel(org.w3c.dom.Element li) {
+        for (org.w3c.dom.Node n = li.getFirstChild(); n != null; n = n.getNextSibling()) {
+            if (n.getNodeType() == org.w3c.dom.Node.TEXT_NODE) {
+                if (n.getNodeValue().trim().isEmpty()) {
+                    continue;
+                }
+                return null;
+            }
+            if (n.getNodeType() == org.w3c.dom.Node.ELEMENT_NODE) {
+                org.w3c.dom.Element e = (org.w3c.dom.Element) n;
+                return "span".equals(e.getTagName()) && elementHasClass(e, LIST_LABEL_CLASS) ? e : null;
+            }
+        }
+        return null;
+    }
+
+    /** Depth first, the outermost structure element whose box belongs to the element; its holder goes into holder. */
+    private static AbstractStructualElement findOutermostFor(AbstractTreeItem item, org.w3c.dom.Element element, List<AbstractTreeItem> holder) {
+        for (AbstractTreeItem kid : treeKids(item)) {
+            if (kid instanceof AbstractStructualElement) {
+                AbstractStructualElement se = (AbstractStructualElement) kid;
+                if (se.box != null && se.box.getElement() == element) {
+                    holder.add(item);
+                    return se;
+                }
+                if (kid instanceof ListStructualElement) {
+                    continue; // a nested list's labels are its own items'
+                }
+                AbstractStructualElement deeper = findOutermostFor(kid, element, holder);
+                if (deeper != null) {
+                    return deeper;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** Only plain text moves: a label holding an image, a link or a list keeps its structure where it is. */
+    private static boolean holdsOnlyText(AbstractTreeItem item) {
+        if (item instanceof FigureContentItem) {
+            return false;
+        }
+        if (item instanceof GenericContentItem) {
+            return true;
+        }
+        if (!(item instanceof GenericStructualElement || item instanceof PassthroughStructualElement) ||
+            item instanceof AnchorStuctualElement) {
+            return false;
+        }
+        for (AbstractTreeItem kid : treeKids(item)) {
+            if (!holdsOnlyText(kid)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static void collectContent(AbstractTreeItem item, List<GenericContentItem> out) {
+        if (item instanceof GenericContentItem) {
+            out.add((GenericContentItem) item);
+            return;
+        }
+        for (AbstractTreeItem kid : treeKids(item)) {
+            collectContent(kid, out);
+        }
+    }
+
+    private static List<AbstractTreeItem> mutableKids(AbstractTreeItem item) {
+        if (item instanceof GenericStructualElement) {
+            return ((GenericStructualElement) item).children;
+        } else if (item instanceof PassthroughStructualElement) {
+            return ((PassthroughStructualElement) item).children;
+        } else if (item instanceof AsideStructualElement) {
+            return ((AsideStructualElement) item).children;
+        }
+        return null;
+    }
+
+    private static List<AbstractTreeItem> treeKids(AbstractTreeItem item) {
+        List<AbstractTreeItem> kids = new ArrayList<>();
+        List<AbstractTreeItem> plain = mutableKids(item);
+        if (plain != null) {
+            kids.addAll(plain);
+        } else if (item instanceof ListStructualElement) {
+            kids.addAll(((ListStructualElement) item).listItems);
+        } else if (item instanceof ListItemStructualElement) {
+            kids.add(((ListItemStructualElement) item).label);
+            kids.add(((ListItemStructualElement) item).body);
+        } else if (item instanceof ListLabelStructualElement) {
+            kids.addAll(((ListLabelStructualElement) item).children);
+        } else if (item instanceof TableStructualElement) {
+            TableStructualElement t = (TableStructualElement) item;
+            kids.add(t.thead);
+            kids.addAll(t.tbodies);
+            kids.add(t.tfoot);
+        }
+        return kids;
+    }
+    /* End Redacto Change */
 
     private static boolean elementHasClass(org.w3c.dom.Element elem, String cls) {
         if (elem == null) return false;
