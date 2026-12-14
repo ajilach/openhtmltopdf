@@ -1,5 +1,14 @@
 ## CHANGELOG
 
+### 1.0.27 (2026-12-14)
+PDF/UA tagging fixes; the painted page does not change.
+
++ A table without a `tfoot` gets no empty `TFoot`, and a table without a `thead` no empty `THead` (empty structure elements, flagged by PAC).
++ A list item whose first content is a text-only `span.list-label` (a label written as text, e.g. "a)" or "(1)") gets that text as its `Lbl` instead of reading it inside `LBody`. A `list-label` anywhere else, or one holding an image, a link or a list, stays where it is.
++ A list marker is painted and tagged only on the page its line goes on. A line moved to the next page no longer leaves a clipped copy of its marker at the foot of the previous page with a second MCID in the `Lbl`, and a page the marker is not painted on gives the `Lbl` no empty marked content.
+
+Measured on 40 production documents against 1.0.26: every page pixel-identical, text identical except the removed duplicate marker, veraPDF PDF/UA-1 and PDF/A-3u unchanged.
+
 ### head - 1.0.11-SNAPSHOT
 + See commit log.
 
