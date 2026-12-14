@@ -306,4 +306,143 @@ public class PdfUaStructureTest {
             }
         }
     }
+
+    /**
+     * A table without a {@code <tfoot>} gets no TFoot.
+     *
+     * <p>The table element always holds a foot section; written unconditionally it became an
+     * empty TFoot in every table, and an empty structure element is flagged by PAC (PDF/UA
+     * "no empty structure elements"). {@code tables.html} has three tables, one with a foot.
+     */
+    @Test
+    public void aTableWithoutAFootHasNoTFoot() throws IOException {
+        try (PDDocument doc = render("tables")) {
+            List<TaggedElement> tree = tagTree(doc);
+
+            assertEquals("one table in tables.html has a tfoot; every other TFoot is an empty element",
+                1, count(tree, "TFoot"));
+        }
+    }
+
+
+    /**
+     * A table without a {@code <thead>} gets no THead.
+     *
+     * <p>Like the foot, the head section was written for every table, empty when the table had
+     * no thead. {@code tables.html} has three tables, one with a head.
+     */
+    @Test
+    public void aTableWithoutAHeadHasNoTHead() throws IOException {
+        try (PDDocument doc = render("tables")) {
+            List<TaggedElement> tree = tagTree(doc);
+
+            assertEquals("one table in tables.html has a thead; every other THead is an empty element",
+                1, count(tree, "THead"));
+        }
+    }
+
+
+    /**
+     * A label written as text at the start of an item is that item's Lbl.
+     *
+     * <p>{@code <li><span class="list-label">a) </span>...</li>} is how a lettered list is drawn
+     * when a counter cannot give its labels; the label used to be read as part of LBody.
+     * {@code list-labels.html} has four labelled items (one nested), one item whose
+     * list-label is not at its start, one whose label is an image (it keeps its Figure in
+     * LBody), a paragraph with a list-label, and a plain bullet.
+     */
+    @Test
+    public void aLeadingListLabelIsTheItemsLbl() throws IOException {
+        try (PDDocument doc = render("list-labels")) {
+            List<TaggedElement> tree = tagTree(doc);
+
+            assertEquals("unexpected number of list items", 7, count(tree, "LI"));
+            assertEquals("the image label keeps its Figure", 1, count(tree, "Figure"));
+            // a), b), (1), i) and the bullet's marker; not the label in the middle of an item.
+            assertEquals("every item that starts with a list-label, and the bullet, has an Lbl",
+                5, count(tree, "Lbl"));
+
+            for (TaggedElement element : tree) {
+                if ("Lbl".equals(element.type)) {
+                    assertEquals("an Lbl sits directly in its LI",
+                        "LI", element.ancestors.get(element.ancestors.size() - 1));
+                }
+            }
+
+            assertLblBeforeLBodyWithContent(doc.getDocumentCatalog().getStructureTreeRoot());
+        }
+    }
+
+    private static void assertLblBeforeLBodyWithContent(PDStructureNode node) {
+        List<Object> kids = node.getKids();
+        if (kids == null) {
+            return;
+        }
+        for (Object kid : kids) {
+            if (!(kid instanceof PDStructureElement)) {
+                continue;
+            }
+            PDStructureElement element = (PDStructureElement) kid;
+            if ("LI".equals(element.getStructureType())) {
+                List<String> order = new ArrayList<>();
+                for (Object k : element.getKids()) {
+                    if (k instanceof PDStructureElement) {
+                        PDStructureElement part = (PDStructureElement) k;
+                        order.add(part.getStructureType());
+                        if ("Lbl".equals(part.getStructureType())) {
+                            assertFalse("an Lbl without content", part.getKids().isEmpty());
+                        }
+                    }
+                }
+                if (order.contains("Lbl")) {
+                    assertEquals("Lbl comes before LBody", Arrays.asList("Lbl", "LBody"), order);
+                }
+            }
+            assertLblBeforeLBodyWithContent(element);
+        }
+    }
+
+
+    /**
+     * A list marker is painted, and tagged, on the page its line goes on only.
+     *
+     * <p>A line moved to the next page starts exactly at the bottom edge of the previous one;
+     * with a line-height below the font's content area the marker's glyph box reaches back
+     * across that edge, so the marker was also painted there, clipped, and its Lbl got a second
+     * MCID on the previous page: the label was read twice. Pages on which the item's box lies
+     * but its marker is not painted also gave the Lbl empty marked content.
+     * {@code list-markers-page-break.html} runs a dash list and a disc list over several pages.
+     */
+    @Test
+    public void aListMarkerIsTaggedOnceOnThePageOfItsLine() throws IOException {
+        try (PDDocument doc = render("list-markers-page-break")) {
+            assertTrue("the testcase is meant to span several pages; pages: " + doc.getNumberOfPages(),
+                doc.getNumberOfPages() > 3);
+
+            List<Integer> kidsPerLbl = new ArrayList<>();
+            collectLblKids(doc.getDocumentCatalog().getStructureTreeRoot(), kidsPerLbl);
+
+            assertEquals("one Lbl per item", 80, kidsPerLbl.size());
+            for (int i = 0; i < kidsPerLbl.size(); i++) {
+                assertEquals("Lbl " + i + " has another number of marked contents than one: " + kidsPerLbl,
+                    Integer.valueOf(1), kidsPerLbl.get(i));
+            }
+        }
+    }
+
+    private static void collectLblKids(PDStructureNode node, List<Integer> out) {
+        List<Object> kids = node.getKids();
+        if (kids == null) {
+            return;
+        }
+        for (Object kid : kids) {
+            if (kid instanceof PDStructureElement) {
+                PDStructureElement element = (PDStructureElement) kid;
+                if ("Lbl".equals(element.getStructureType())) {
+                    out.add(element.getKids().size());
+                }
+                collectLblKids(element, out);
+            }
+        }
+    }
 }

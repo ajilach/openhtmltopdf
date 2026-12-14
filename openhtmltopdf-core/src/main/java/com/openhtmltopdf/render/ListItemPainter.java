@@ -36,9 +36,7 @@ public class ListItemPainter {
     public static void paint(RenderingContext c, BlockBox box) {
         MarkerData markerData = box.getMarkerData();
 
-        if (markerData == null ||
-            (!c.isInPageMargins() &&
-             !isInVisiblePageArea(c, c.getPage(), markerData.getStructMetrics(), box))) {
+        if (!isMarkerOnPage(c, box)) {
             return;
         }
 
@@ -135,6 +133,42 @@ public class ListItemPainter {
         c.getOutputDevice().setRenderingHint(RenderingHints.KEY_ANTIALIASING,
                 aa_key == null ? RenderingHints.VALUE_ANTIALIAS_DEFAULT : aa_key);
     }
+
+    /* Start Redacto Change - a marker goes on the page its line goes on */
+    /**
+     * Whether the item's marker is painted on the current page. A marker beside a line goes on
+     * the page that line goes on: the paginator moves a line to the top of page n+1 so that it
+     * starts exactly at the bottom edge of page n, and when the font's ascent reaches above the
+     * line box the marker's glyph box reaches back into page n. Tested by the glyph box alone,
+     * the marker was painted on page n as well, clipped at the foot of the page and, in a
+     * tagged PDF, given an MCID in the item's Lbl there: the label was read twice. This is the
+     * marker's half of what {@code PagedBoxCollector#lineBoxOnPage} does for the line itself.
+     * <p>
+     * A marker without a reference line, or a line with no height, keeps the glyph-box test.
+     * The painters ask this before they open the marker's structure, so a page the marker is
+     * not painted on gets no empty marked content in the Lbl either.
+     */
+    public static boolean isMarkerOnPage(RenderingContext c, BlockBox box) {
+        MarkerData markerData = box.getMarkerData();
+
+        if (markerData == null) {
+            return false;
+        }
+        if (c.isInPageMargins() || c.getPage() == null) {
+            return true;
+        }
+
+        PageBox page = c.getPage();
+        LineBox line = markerData.getReferenceLine();
+
+        if (line != null && line.getHeight() > 0) {
+            int lineTop = line.getAbsY();
+            return lineTop >= page.getPaintingTop() && lineTop < page.getPaintingBottom();
+        }
+
+        return isInVisiblePageArea(c, page, markerData.getStructMetrics(), box);
+    }
+    /* End Redacto Change */
 
     /**
      * The list item box may go over two pages. Therefore this method checks

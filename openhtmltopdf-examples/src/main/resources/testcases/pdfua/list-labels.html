@@ -1,0 +1,31 @@
+<html lang="en">
+<head>
+  <title>PDF/UA list labels written as text</title>
+  <style>
+  @page { size: 300px 400px; margin: 10px; }
+  body { margin: 0; }
+  ol.labelled { list-style: none; margin: 0; padding: 0; }
+  ol.labelled > li, p.labelled { margin: 0 0 0 30px; }
+  .list-label { display: inline-block; width: 20px; margin-left: -20px; white-space: pre; }
+  </style>
+</head>
+<body style="font-family: 'TestFont'; font-size: 12px;">
+  <h1>Labels written as text</h1>
+  <ol class="labelled">
+    <li><span class="list-label">a) </span>The first item, long enough to wrap onto a second line of the page.</li>
+    <li><span class="list-label">b) </span>The second item.</li>
+    <li>
+      <span class="list-label">(1) </span>An item whose label follows white space.
+      <ol class="labelled">
+        <li><span class="list-label">i) </span>A nested item.</li>
+      </ol>
+    </li>
+    <li>An item with <span class="list-label">no) </span> label at its start.</li>
+    <li><span class="list-label"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==" alt="Check mark" style="width: 8px; height: 8px;"/></span>An item whose label is an image.</li>
+  </ol>
+  <p class="labelled"><span class="list-label">x) </span>A paragraph keeps its label as text.</p>
+  <ul>
+    <li>A plain bullet item keeps its marker as Lbl.</li>
+  </ul>
+</body>
+</html>
